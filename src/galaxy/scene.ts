@@ -6,7 +6,7 @@ import { GalaxyCamera, TRANSITION_MS, type Navigation } from './camera'
 import { bindControls } from './controls'
 import { curves, planetMesh, starfield, type Planet } from './graphics'
 import { createLabels } from './labels'
-import { connections, pickPlanet, type Connections, type ScreenPoint } from './model'
+import { connections, pickPlanet, pivotDepth, type Connections, type ScreenPoint } from './model'
 
 export interface GalaxyState {
   view: ViewState
@@ -83,7 +83,11 @@ export function createGalaxy(canvas: HTMLCanvasElement, overlay: HTMLElement, da
     },
     keyboard(key) {
       if (key === 'enter' || key === ' ') {
-        if (hovered && points.has(hovered)) actions.select(planets.get(hovered)!.repo)
+        if (hovered && points.has(hovered)) {
+          // Focus stays on the canvas, so say what the selection did.
+          announcement.textContent = `${hovered} selected. Details are open.`
+          actions.select(planets.get(hovered)!.repo)
+        }
         return
       }
       const order = [...points.keys()]
@@ -122,7 +126,10 @@ export function createGalaxy(canvas: HTMLCanvasElement, overlay: HTMLElement, da
     schedule()
   }
   const observer = new ResizeObserver(() => {
-    if (state && resize()) fit(false)
+    if (!state || !resize()) return
+    if (ready) rig.refit()
+    else fit(false)
+    schedule()
   })
   observer.observe(canvas)
 
@@ -157,9 +164,12 @@ export function createGalaxy(canvas: HTMLCanvasElement, overlay: HTMLElement, da
       if (dim) dimmed.push(planet)
       else shown.push(planet)
     }
-    if (resize() || reframe) {
+    const resized = resize()
+    if (reframe) {
       hover(null)
       fit(!!prev)
+    } else if (resized) {
+      rig.refit()
     }
     background.lines.material.opacity = selected ? .10 : .32
     if (navigate) actions.handled(navigationRequest.nonce)
@@ -223,7 +233,13 @@ export function createGalaxy(canvas: HTMLCanvasElement, overlay: HTMLElement, da
   renderer.debug.onShaderError = fail
   return {
     update,
-    setMode(mode: Navigation) { rig.mode = mode },
+    setMode(mode: Navigation) {
+      if (mode === 'orbit' && rig.mode === 'flight') {
+        const depth = pivotDepth(points, state.view.repo, width, height)
+        if (depth !== undefined) rig.anchor(depth)
+      }
+      rig.mode = mode
+    },
     zoom(delta: number) { rig.zoom(delta); schedule() },
     reset() { fit(true, true) },
     dispose() {

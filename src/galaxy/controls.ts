@@ -1,6 +1,9 @@
 import type { GalaxyCamera } from './camera'
 
 type Pointer = { x: number; y: number }
+// Physical keys, so that a modifier or another layout cannot change the name
+// of a held key between its keydown and its keyup.
+const FLIGHT_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE']
 type Handlers = {
   draw: () => void
   hover: (x: number, y: number) => void
@@ -76,10 +79,14 @@ export function bindControls(canvas: HTMLCanvasElement, rig: GalaxyCamera, handl
   }, { ...options, passive: false })
 
   canvas.addEventListener('keydown', e => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return
+    if (e.metaKey || e.ctrlKey || e.altKey) {
+      // The keyup of a key held with a modifier may never arrive.
+      keys.clear()
+      return
+    }
     const key = e.key.toLowerCase()
-    if (rig.mode === 'flight' && ['w', 'a', 's', 'd', 'q', 'e'].includes(key)) {
-      keys.add(key)
+    if (rig.mode === 'flight' && FLIGHT_KEYS.includes(e.code)) {
+      keys.add(e.code)
     } else if (key === '+' || key === '=' || key === '-') {
       rig.zoom(key === '-' ? .23 : -.23)
     } else if (key.startsWith('arrow') || key === 'enter' || key === ' ') {
@@ -88,7 +95,7 @@ export function bindControls(canvas: HTMLCanvasElement, rig: GalaxyCamera, handl
     e.preventDefault()
     handlers.draw()
   }, options)
-  canvas.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()), options)
+  canvas.addEventListener('keyup', e => keys.delete(e.code), options)
   canvas.addEventListener('blur', () => keys.clear(), options)
   window.addEventListener('blur', () => keys.clear(), options)
   return {
@@ -97,7 +104,7 @@ export function bindControls(canvas: HTMLCanvasElement, rig: GalaxyCamera, handl
       if (!keys.size) return false
       const speed = seconds * 32
       const axis = (a: string, b: string) => (Number(keys.has(a)) - Number(keys.has(b))) * speed
-      rig.move(axis('d', 'a'), axis('e', 'q'), axis('w', 's'))
+      rig.move(axis('KeyD', 'KeyA'), axis('KeyE', 'KeyQ'), axis('KeyW', 'KeyS'))
       return true
     },
     dispose: () => abort.abort(),

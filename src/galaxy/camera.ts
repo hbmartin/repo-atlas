@@ -63,6 +63,8 @@ export class GalaxyCamera {
   center = new Vector3()
   distance = 160
   private flight: { start: number; from: Target; to: Target } | null = null
+  private framed: { points: Vector3[]; padding: number } | null = null
+  private moved = false
 
   constructor() {
     this.camera.rotation.order = 'YXZ'
@@ -78,13 +80,31 @@ export class GalaxyCamera {
   fit(points: Vector3[], animate: boolean, options: { constellation?: boolean; reset?: boolean } = {}) {
     const rotation = this.camera.quaternion.clone()
     const overview = this.camera.aspect < .85 ? portrait : initial
-    const to = options.constellation && points.length > 1
+    const constellation = !!options.constellation && points.length > 1
+    const to = constellation
       ? constellationFrame(this.camera, points)
       : frame(this.camera, options.reset ? overview : rotation, points, 1.12)
+    this.framed = { points, padding: constellation ? 1.28 : 1.12 }
+    this.moved = false
     this.flight = {
       start: performance.now(), from: { center: this.center.clone(), distance: this.distance, rotation }, to,
     }
     if (!animate) this.step(Infinity)
+  }
+
+  // After a resize, frame the same points again from the same angle. A camera
+  // that the user has moved since the last fit stays where they left it.
+  refit() {
+    if (!this.framed || this.moved) return
+    const rotation = this.flight?.to.rotation ?? this.camera.quaternion.clone()
+    const to = frame(this.camera, rotation, this.framed.points, this.framed.padding)
+    if (this.flight) {
+      this.flight.to = to
+    } else {
+      this.center.copy(to.center)
+      this.distance = to.distance
+      this.reposition()
+    }
   }
 
   step(now: number) {
@@ -92,14 +112,31 @@ export class GalaxyCamera {
     const { start, from, to } = this.flight
     const t = MathUtils.smootherstep(now - start, 0, TRANSITION_MS)
     this.center.lerpVectors(from.center, to.center, t)
-    this.camera.quaternion.slerpQuaternions(from.rotation, to.rotation, t)
+    // Turn by yaw and pitch, not by the shortest arc, which would roll the
+    // horizon part-way and leave it tilted if the user interrupts the flight.
+    const a = new Euler().setFromQuaternion(from.rotation, 'YXZ')
+    const b = new Euler().setFromQuaternion(to.rotation, 'YXZ')
+    const turn = Math.atan2(Math.sin(b.y - a.y), Math.cos(b.y - a.y))
+    this.camera.rotation.set(MathUtils.lerp(a.x, b.x, t), a.y + turn * t, 0)
     this.distance = MathUtils.lerp(from.distance, to.distance, t)
     this.reposition()
     if (t >= 1) this.flight = null
     return !!this.flight
   }
 
-  interrupt() { this.flight = null }
+  interrupt() {
+    this.flight = null
+    this.moved = true
+  }
+
+  // Put the Orbit pivot at this depth along the line of sight. The camera
+  // itself stays put, so changing mode does not shift the view.
+  anchor(depth: number) {
+    if (this.flight) return
+    this.distance = MathUtils.clamp(depth, 3, 620)
+    this.center.copy(forward).applyQuaternion(this.camera.quaternion)
+      .multiplyScalar(this.distance).add(this.camera.position)
+  }
 
   rotate(dx: number, dy: number) {
     this.interrupt()

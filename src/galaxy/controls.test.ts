@@ -47,7 +47,7 @@ it.each(['orbit', 'flight'] as const)('distinguishes taps, drags and two-finger 
 it('stops WASD on blur, modal opening and disposal', () => {
   const { canvas, controls, rig } = setup()
   rig.mode = 'flight'
-  const press = () => canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'w' }))
+  const press = () => canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', code: 'KeyW' }))
   press()
   expect(controls.step(.05)).toBe(true)
   canvas.dispatchEvent(new FocusEvent('blur'))
@@ -59,4 +59,18 @@ it('stops WASD on blur, modal opening and disposal', () => {
   controls.dispose()
   press()
   expect(controls.step(.05)).toBe(false)
+})
+
+it('releases a flight key whose name changed while it was held, or that a modifier interrupted', () => {
+  const { canvas, controls, rig } = setup()
+  rig.mode = 'flight'
+  const key = (type: string, init: KeyboardEventInit) => canvas.dispatchEvent(new KeyboardEvent(type, init))
+  key('keydown', { key: 'w', code: 'KeyW' })
+  key('keyup', { key: '∑', code: 'KeyW' })
+  expect(controls.step(.05)).toBe(false)
+  key('keydown', { key: 'w', code: 'KeyW' })
+  expect(controls.step(.05)).toBe(true)
+  key('keydown', { key: 'Meta', code: 'MetaLeft', metaKey: true })
+  expect(controls.step(.05)).toBe(false)
+  controls.dispose()
 })

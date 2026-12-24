@@ -88,7 +88,7 @@ export function GalaxyView(props: Props) {
       </div>
     </div>
     <div className="galaxy-viewport">
-      <canvas ref={canvas} tabIndex={0} aria-label="3D repository galaxy" aria-describedby="galaxy-hint" />
+      <canvas ref={canvas} tabIndex={0} data-keep-focus="" aria-label="3D repository galaxy" aria-describedby="galaxy-hint" />
       <div className="galaxy-labels" ref={overlay} />
       {!ready && <span role="status" className="galaxy-loading">Opening Galaxy…</span>}
     </div>

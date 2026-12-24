@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 import { hasGalaxyPositions } from '../data'
 import { makeRepo } from '../test-fixtures'
 import { GalaxyCamera } from './camera'
-import { connections, pickPlanet } from './model'
+import { connections, pickPlanet, pivotDepth } from './model'
 
 it('requires two finite position triples for every planet', () => {
   const valid = makeRepo({ xyz: [1, 2, 3], xyz_alt: [4, 5, 6] })
@@ -77,4 +77,88 @@ it('picks the nearest opaque planet and gives small planets a larger touch targe
   expect(pickPlanet(points, 50, 30, 8)).toBe('front')
   expect(pickPlanet(points, 65, 30, 8)).toBeNull()
   expect(pickPlanet(points, 65, 30, 20)).toBe('rear')
+})
+
+it.each(['orbit', 'flight'] as const)('keeps the horizon level when a flight is interrupted in %s', mode => {
+  const rig = new GalaxyCamera()
+  rig.mode = mode
+  const points = [new Vector3(40, 20, -50), new Vector3(-40, -3, 20), new Vector3(33, 21, 20)]
+  rig.fit(points, false, { constellation: true })
+  rig.rotate(1.4, -.6)
+  let turned = false
+  for (const elapsed of [150, 300, 450]) {
+    const before = rig.camera.quaternion.clone()
+    rig.fit(points, true, { constellation: true })
+    rig.step(performance.now() + elapsed)
+    turned ||= before.angleTo(rig.camera.quaternion) > .05
+    expect(rig.camera.rotation.z).toBeCloseTo(0, 10)
+    rig.zoom(.1)
+    expect(rig.camera.rotation.z).toBeCloseTo(0, 10)
+    rig.rotate(.9, .4)
+  }
+  expect(turned).toBe(true)
+})
+
+it('keeps a moved camera through a resize and reframes an untouched one from the same angle', () => {
+  const rig = new GalaxyCamera()
+  const points = [new Vector3(40, 20, -50), new Vector3(-40, -3, 20), new Vector3(33, 21, 20)]
+  const resize = (aspect: number) => {
+    rig.camera.aspect = aspect
+    rig.camera.updateProjectionMatrix()
+    rig.refit()
+  }
+  rig.fit(points, false, { constellation: true })
+  const angle = rig.camera.quaternion.clone()
+  const wide = rig.distance
+  resize(.5)
+  expect(rig.camera.quaternion.angleTo(angle)).toBeLessThan(1e-9)
+  expect(rig.distance).toBeGreaterThan(wide)
+  rig.camera.updateMatrixWorld()
+  for (const p of points) {
+    const { x, y } = p.clone().project(rig.camera)
+    expect(Math.max(Math.abs(x), Math.abs(y))).toBeLessThan(.8)
+  }
+
+  rig.fit(points, true, { constellation: true })
+  resize(1)
+  expect(rig.step(performance.now() + 100)).toBe(true)
+  rig.step(Infinity)
+  const landed = rig.distance
+  rig.refit()
+  expect(rig.distance).toBeCloseTo(landed)
+
+  rig.rotate(.4, .2)
+  rig.move(3, 0, 5)
+  const position = rig.camera.position.clone()
+  const rotation = rig.camera.quaternion.clone()
+  resize(2)
+  expect(rig.camera.position.equals(position)).toBe(true)
+  expect(rig.camera.quaternion.equals(rotation)).toBe(true)
+})
+
+it('re-anchors the Orbit pivot in front of the camera after Free flight', () => {
+  const rig = new GalaxyCamera()
+  rig.fit([new Vector3(1, 2, 3)], false)
+  rig.mode = 'flight'
+  rig.move(0, 0, 40)
+  const position = rig.camera.position.clone()
+  const ahead = rig.center.clone().sub(position).normalize()
+  rig.anchor(10)
+  expect(rig.distance).toBe(10)
+  expect(rig.camera.position.equals(position)).toBe(true)
+  expect(rig.center.distanceTo(position.clone().addScaledVector(ahead, 10))).toBeLessThan(1e-9)
+  rig.mode = 'orbit'
+  rig.rotate(.6, 0)
+  expect(rig.camera.position.distanceTo(rig.center)).toBeCloseTo(10)
+
+  const points = new Map([
+    ['edge', { x: 20, y: 30, radius: 4, depth: 5 }],
+    ['dimmed', { x: 400, y: 300, radius: 6, depth: 8, dimmed: true }],
+    ['near', { x: 420, y: 280, radius: 6, depth: 12 }],
+    ['far', { x: 400, y: 300, radius: 6, depth: 90 }],
+  ])
+  expect(pivotDepth(points, 'far', 800, 600)).toBe(90)
+  expect(pivotDepth(points, 'hidden', 800, 600)).toBe(12)
+  expect(pivotDepth(new Map([...points].slice(0, 2)), null, 800, 600)).toBe(5)
+  expect(pivotDepth(new Map(), null, 800, 600)).toBeUndefined()
 })
