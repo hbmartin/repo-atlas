@@ -9,7 +9,8 @@ export function DetailSheet({ label, onClose, children }: {
     const node = panel.current
     if (!node) return
     node.scrollTop = 0
-    node.focus({ preventScroll: true })
+    // A view that still needs the keyboard after a selection keeps its focus.
+    if (!document.activeElement?.hasAttribute('data-keep-focus')) node.focus({ preventScroll: true })
   }, [label])
 
   return <aside ref={panel} tabIndex={-1} className="detail-panel populated" aria-label={label}>

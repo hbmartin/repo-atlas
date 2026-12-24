@@ -30,6 +30,22 @@ export function connections(repos: AtlasRepo[], visible: Set<string>, selected: 
 
 export interface ScreenPoint { x: number; y: number; radius: number; depth: number; dimmed?: boolean }
 
+// After Free flight, Orbit should turn around what the user is looking at: the
+// selection, else the nearest clear planet near the middle of the view.
+export function pivotDepth(points: Map<string, ScreenPoint>, selected: string | null, width: number, height: number) {
+  const chosen = selected ? points.get(selected) : undefined
+  if (chosen) return chosen.depth
+  let central = Infinity, any = Infinity
+  for (const p of points.values()) {
+    any = Math.min(any, p.depth)
+    if (!p.dimmed && Math.abs(p.x - width / 2) < width / 4 && Math.abs(p.y - height / 2) < height / 4) {
+      central = Math.min(central, p.depth)
+    }
+  }
+  const depth = central < Infinity ? central : any
+  return depth < Infinity ? depth : undefined
+}
+
 // The highlighted group renders over translucent planets, even when farther
 // away. Outside the silhouettes, use the nearest center within tap tolerance.
 export function pickPlanet(points: Map<string, ScreenPoint>, x: number, y: number, tolerance: number) {

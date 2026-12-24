@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { PerspectiveCamera, Scene } from 'three'
 import App from './App'
@@ -131,4 +131,20 @@ it('restores Orbit when history opens another Galaxy link while flying', async (
   await waitFor(() => expect(button('Orbit').hasAttribute('disabled')).toBe(false))
   expect(active('Orbit')).toBe('true')
   expect(localStorage.getItem(preference)).toBe('list')
+})
+
+it('leaves keyboard focus on the canvas when a planet is selected there', async () => {
+  window.history.replaceState(null, '', '?view=galaxy&lang=TypeScript')
+  render(<App />)
+  await waitFor(() => expect(button('Orbit').hasAttribute('disabled')).toBe(false))
+  const canvas = screen.getByLabelText('3D repository galaxy')
+  canvas.setPointerCapture = vi.fn()
+  // The only visible planet is framed at the center of the 900 by 500 canvas.
+  const pointer = (type: string) => act(() => {
+    canvas.dispatchEvent(new PointerEvent(type, { pointerId: 1, button: 0, clientX: 450, clientY: 250 }))
+  })
+  pointer('pointerdown')
+  pointer('pointerup')
+  await screen.findByLabelText('example details')
+  expect(document.activeElement).toBe(canvas)
 })
