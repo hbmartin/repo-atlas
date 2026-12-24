@@ -24,7 +24,8 @@ describe('DetailPanel', () => {
     fireEvent.pointerDown(panel, { pointerType: 'mouse', clientY: 10 })
     fireEvent.pointerUp(panel, { pointerType: 'mouse', clientY: 150 })
     expect(onClose).not.toHaveBeenCalled()
-    const handle = container.querySelector('.sheet-handle')!
+    const handle = container.querySelector<HTMLElement>('.sheet-handle')!
+    handle.setPointerCapture = vi.fn()
     fireEvent.pointerDown(handle, { pointerType: 'touch', clientY: 10 })
     fireEvent.pointerUp(handle, { pointerType: 'touch', clientY: 100 })
     expect(onClose).toHaveBeenCalledOnce()
