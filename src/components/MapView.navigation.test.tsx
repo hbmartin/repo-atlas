@@ -526,16 +526,21 @@ it('keeps the focused tooltip anchored to its dot throughout an arrow-key camera
     const [x, y] = camera.apply([second.x, second.y])
     const radius = Number(secondDot.getAttribute('r')) * camera.k
     return {
-      left: `${Math.max(8, Math.min(x + radius + 14, width - 270 - 8))}px`,
-      top: `${Math.max(8, Math.min(y - radius + 14, height - 160 - 8))}px`,
+      left: Math.max(8, Math.min(x + radius + 14, width - 270 - 8)),
+      top: Math.max(8, Math.min(y - radius + 14, height - 160 - 8)),
     }
   }
+  const expectAnchored = () => {
+    const position = expectedPosition()
+    expect(parseFloat(tooltip.style.left)).toBeCloseTo(position.left, 2)
+    expect(parseFloat(tooltip.style.top)).toBeCloseTo(position.top, 2)
+  }
   expect(svg.getBoundingClientRect().left).toBe(75)
-  expect({ left: tooltip.style.left, top: tooltip.style.top }).toEqual(expectedPosition())
+  expectAnchored()
   advanceCameraBy(120)
-  expect({ left: tooltip.style.left, top: tooltip.style.top }).toEqual(expectedPosition())
+  expectAnchored()
   finishCameraTransition()
-  expect({ left: tooltip.style.left, top: tooltip.style.top }).toEqual(expectedPosition())
+  expectAnchored()
 })
 
 it('caches the SVG origin for pointer moves and refreshes it on scroll', () => {

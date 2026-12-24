@@ -38,3 +38,5 @@ __pycache__/
 *.njsproj
 *.sln
 *.sw?
+reviews_triage/
+triage_decisions.db

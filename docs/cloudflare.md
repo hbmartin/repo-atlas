@@ -7,7 +7,7 @@ or runtime secrets. Cloudflare publishes the committed `public/atlas.json` and
 committed.
 
 Run all commands from the repository root (the directory containing
-`package.json` and `wrangler.jsonc`). Node.js 24+ and pnpm 12.4.1 are required.
+`package.json` and `wrangler.jsonc`). Node.js 24+ and pnpm 12.30.1 are required.
 
 ## Local checks and deployment
 
@@ -80,7 +80,7 @@ Use these settings:
 | Deploy command | `pnpm exec wrangler deploy` |
 | Non-production deploy command, if branch builds are enabled | `pnpm exec wrangler versions upload` |
 | `NODE_VERSION` build variable | `24` |
-| `PNPM_VERSION` build variable | `12.4.1` |
+| `PNPM_VERSION` build variable | `12.30.1` |
 | `SKIP_DEPENDENCY_INSTALL` build variable | `1` |
 | `VITE_SITE_URL` build variable | `https://haroldmartin.me` |
 
