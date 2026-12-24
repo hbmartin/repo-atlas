@@ -1,6 +1,6 @@
 import { atlasMonthRange, knownLanguage, knownRegionFocus, resolveRegionFilter, normalizeLanguages, normalizeRegions } from './presentation'
 import { monthIndex } from './month'
-import type { AtlasData, AtlasRepo, ViewState } from './types'
+import type { AtlasData, AtlasRepo, Point3D, ViewMode, ViewState } from './types'
 
 export { monthIndex, monthValue } from './month'
 
@@ -247,11 +247,39 @@ export async function loadAtlas(): Promise<AtlasData> {
   return validateAtlas(await response.json())
 }
 
+export type GalaxyRepo = AtlasRepo & { xyz: Point3D; xyz_alt: Point3D }
+
+// Optional on legacy snapshots. A broken 3D projection must not disable Map or List.
+export function hasGalaxyPositions(repos: AtlasRepo[]): repos is GalaxyRepo[] {
+  const valid = (p: unknown) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)
+  return repos.length > 0 && repos.every(repo => valid(repo.xyz) && valid(repo.xyz_alt))
+}
+
+const isViewMode = (value: string | null): value is ViewMode =>
+  value === 'map' || value === 'galaxy' || value === 'list'
+const MODE_KEY = 'martins-atlas:view'
+
+export function rememberMode(mode: ViewMode) {
+  try { localStorage.setItem(MODE_KEY, mode) } catch { /* Private browsing can block storage. */ }
+}
+
+export function readLocation(data: AtlasData) {
+  const result = readViewState(window.location.search, data)
+  // Old deep links always open Map. Only a plain homepage consults the preference.
+  if (!window.location.search) {
+    try {
+      const mode = localStorage.getItem(MODE_KEY)
+      if (isViewMode(mode) && mode !== 'map') result.view.mode = mode
+    } catch { /* Use the default map. */ }
+  }
+  return result
+}
+
 export function readViewState(search: string, data: AtlasData): { view: ViewState; unknown: string[] } {
   const params = new URLSearchParams(search)
-  const knownKeys = new Set(['repo', 'lang', 'region', 'since', 'layout', 'focus'])
+  const knownKeys = new Set(['repo', 'lang', 'region', 'since', 'layout', 'focus', 'view'])
   const unknown = [...params.keys()].filter((key) => !knownKeys.has(key))
-  const scalarParameter = (key: 'repo' | 'since' | 'layout' | 'focus', recognized: (value: string) => boolean) => {
+  const scalarParameter = (key: 'repo' | 'since' | 'layout' | 'focus' | 'view', recognized: (value: string) => boolean) => {
     const [value = null, ...ignored] = params.getAll(key).filter(Boolean)
     if (value === null) return { value, recognized: false as const }
     const valueRecognized = recognized(value)
@@ -285,7 +313,9 @@ export function readViewState(search: string, data: AtlasData): { view: ViewStat
   const focus = scalarParameter('focus', value => knownRegionFocus(data, value))
   const sinceParameter = scalarParameter('since', value => validAtlasMonth(value, data))
   const layoutParameter = scalarParameter('layout', value => value === 'alt')
+  const mode = scalarParameter('view', isViewMode).value
   const view = {
+    ...(isViewMode(mode) ? { mode } : {}),
     repo: repoParameter.recognized ? repoParameter.value : null,
     ...(focus.recognized ? { focusedRegion: focus.value } : {}),
     languages: normalizeLanguages(languages),
@@ -298,6 +328,7 @@ export function readViewState(search: string, data: AtlasData): { view: ViewStat
 
 export function writeViewState(state: ViewState): string {
   const params = new URLSearchParams()
+  if (state.mode) params.set('view', state.mode)
   if (state.repo) params.set('repo', state.repo)
   if (state.focusedRegion) params.set('focus', state.focusedRegion)
   for (const language of normalizeLanguages(state.languages)) params.append('lang', language)

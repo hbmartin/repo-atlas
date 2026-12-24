@@ -1,0 +1,80 @@
+.galaxy-shell {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  border-right: 1px solid var(--line);
+  background:
+    radial-gradient(ellipse at 37% 56%, #102c466e, transparent 60%),
+    radial-gradient(ellipse at 77% 23%, #14214170, transparent 48%),
+    #040c18;
+}
+.galaxy-viewport { position: relative; min-height: 0; }
+.galaxy-viewport canvas { display: block; width: 100%; height: 100%; mask-image: linear-gradient(transparent, black 4%, black 96%, transparent); touch-action: none; cursor: grab; outline-offset: -3px; }
+.galaxy-viewport canvas:active { cursor: grabbing; }
+.galaxy-loading { position: absolute; top: 50%; width: 100%; text-align: center; color: var(--cyan); }
+.galaxy-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.galaxy-labels > * { position: absolute; top: 0; left: 0; }
+.planet-name, .galaxy-region {
+  max-width: calc(100% - 12px);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 500 11px/20px ui-monospace, monospace;
+  padding: 0 5px;
+  border-radius: 4px;
+  color: #c6eafa;
+  text-shadow: 0 1px 4px #030613, 0 0 3px #030613;
+  background: #041120bd;
+}
+.planet-name.selected, .planet-name.hovered { color: white; font-weight: 700; background: #10263bee; box-shadow: 0 0 0 1px #77dfff70; }
+.planet-halo { border-radius: 50%; box-shadow: 0 0 10px #4ac5ffad; }
+.planet-ring { border: 1.5px solid white; border-radius: 50%; box-shadow: 0 0 12px #72dfffbd, inset 0 0 10px #72dfff80; }
+.galaxy-region { pointer-events: auto; color: #a6c4dc; background: #04112085; border: none; }
+.galaxy-region:hover, .galaxy-region:focus-visible { color: white; background: #103249; }
+.galaxy-tools { display: flex; justify-content: space-between; padding: 14px 16px 0; gap: 4px; }
+.galaxy-tools > div { display: flex; border-radius: 5px; border: 1px solid var(--line-bright); overflow: hidden; }
+.galaxy-tools button {
+  padding: 0 12px;
+  min-height: 36px;
+  font-size: 12px;
+  color: #bcd3e4;
+  background: #071521;
+  border: 0;
+}
+.galaxy-tools button:focus-visible { outline-offset: -3px; }
+.galaxy-tools button + button { border-left: 1px solid var(--line-bright); }
+.galaxy-tools button:hover { background: #152e44; }
+.galaxy-tools button[aria-pressed="true"] { background: #16354d; color: #9ae2ff; }
+.galaxy-zoom button:not(:last-child) { font-size: 18px; min-width: 38px; color: var(--cyan); }
+.galaxy-tools .galaxy-layout { display: none; border: 1px solid var(--line-bright); border-radius: 5px; }
+#galaxy-hint { text-align: center; padding: 4px 6px 14px; color: #9aafc3; font: 11px/1.4 ui-monospace, monospace; }
+
+@media (max-width: 1023px) {
+  .workspace.has-galaxy.has-selection { display: grid; grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 50%; }
+  .workspace.has-galaxy.has-selection .detail-panel { position: relative; height: auto; box-shadow: none; }
+  .galaxy-shell { border: 0; }
+  .galaxy-tools { padding: 8px 8px 0; }
+  .galaxy-tools button { padding: 0 9px; min-height: 38px; }
+  .galaxy-tools .galaxy-layout { display: block; }
+  #galaxy-hint { font-size: 10px; padding: 2px 3px 8px; }
+}
+@media (max-width: 520px) {
+  .galaxy-zoom button:not(:last-child) { display: none; }
+  .galaxy-tools button { font-size: 11px; padding: 0 8px; }
+}
+@media (max-width: 370px) {
+  .controls .view-switch button { padding: 0 6px; }
+  .controls .mobile-filter-button { font-size: 11px; padding: 0 6px; }
+  .controls .guide-trigger { padding: 6px; }
+  .galaxy-tools button { padding: 0 6px; }
+}
+@media (max-height: 550px) and (max-width: 1023px) {
+  .workspace.has-galaxy.has-selection { grid-template-columns: minmax(0, 1fr) 40%; grid-template-rows: minmax(0, 1fr); }
+  .has-selection .galaxy-zoom button:not(:last-child) { display: none; }
+  .has-selection .galaxy-tools button { padding: 0 6px; }
+  #galaxy-hint { display: none; }
+}

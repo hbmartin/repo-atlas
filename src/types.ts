@@ -1,4 +1,6 @@
 export type Point = [number, number]
+export type Point3D = [number, number, number]
+export type ViewMode = 'map' | 'galaxy' | 'list'
 
 export interface AtlasLanguage {
   name: string
@@ -33,6 +35,8 @@ export interface AtlasRepo {
   y: number
   x_alt: number
   y_alt: number
+  xyz?: Point3D
+  xyz_alt?: Point3D
   cluster_id: number | null
   one_liner: string
   what_it_does: string
@@ -80,6 +84,7 @@ export interface AtlasData {
 }
 
 export interface ViewState {
+  mode?: ViewMode
   repo: string | null
   focusedRegion?: string | null
   languages: string[]

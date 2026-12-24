@@ -1,8 +1,41 @@
 # Martin's Atlas
 
-Martin's Atlas turns a public GitHub portfolio into a semantic map. An offline Python pipeline discovers meaningful repositories, normalizes their READMEs through a schema-constrained API call, embeds the summaries, clusters the full-dimensional vectors, compares two deterministic 2D projections, and emits a static data bundle for the React site.
+Martin's Atlas turns a public GitHub portfolio into a semantic map. An offline Python pipeline discovers meaningful repositories, normalizes their READMEs through a schema-constrained API call, embeds the summaries, clusters the full-dimensional vectors, compares two deterministic 2D projections, generates two 3D layouts, and emits a static data bundle for the React site.
 
 The deployed site has no backend, API calls, runtime secrets, or user tracking.
+
+## Exploring Galaxy
+
+Choose **Galaxy** beside Map and List. Each planet represents a repository. Color
+shows its primary language category and radius uses the same capped logarithmic
+file count scale as Map. The default layout groups regions. **Semantic view**
+moves related projects together across regions.
+
+Select a planet, search result or neighbor to fly to a constellation. Faint arcs
+show each repository’s closest match. Bright arcs show up to five matches for
+the selected repository. Filters hide excluded matches. **Show connections**
+reveals them without changing the filters or counts.
+
+| Control | Orbit | Free flight |
+| --- | --- | --- |
+| Drag | Rotate around the group | Look around |
+| Scroll or pinch | Zoom | Fly forward or backward |
+| Shift-drag or two-finger drag | Pan | Move sideways or vertically |
+| Keyboard with the scene focused | + / − to zoom | WASD to move, Q / E to descend or rise |
+
+Arrow keys browse planets and Enter selects one. **Reset view** returns to the
+overview and keeps filters. Reduced motion skips camera and layout animations.
+
+The homepage remembers the last explicit view choice locally. A shared link such
+as `?view=galaxy&repo=hbmartin%2Frepo-atlas&lang=TypeScript&layout=alt` opens
+the constellation in Orbit and fits it to the recipient’s screen. Links leave
+the recipient’s preference unchanged. Legacy repository links open Map.
+
+The pipeline writes `xyz` (regions) and `xyz_alt` (semantic) as coordinate triples
+on each repository. Both use a seeded 3D UMAP projection of the summary vectors.
+The regions layout packs each region into a separate volume. Neighbor rankings
+still come directly from the embeddings. Three.js loads on demand. Older snapshots
+without these coordinates and browsers without WebGL 2 fall back to Map.
 
 ## Requirements
 

@@ -11,6 +11,7 @@ let width: number
 let resize: ReturnType<typeof stubResizeObserver>
 
 beforeEach(() => {
+  localStorage.clear()
   installCameraClock()
   stubMedia({ compact: false, reduced: true })
   width = 1000

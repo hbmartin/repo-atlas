@@ -11,7 +11,7 @@ import pytest
 
 import repo_atlas.pipeline as pipeline_module
 from repo_atlas.embeddings import OfflineFallbackEmbedder, l2_normalize
-from repo_atlas.layouts import projection_neighbor_counts
+from repo_atlas.layouts import galaxy_layouts, projection_neighbor_counts
 from repo_atlas.models import RepoSummary
 from repo_atlas.pipeline import (
     ACQUIRE_VERSION,
@@ -250,6 +250,7 @@ def test_emit_preserves_raw_languages_and_refreshes_timestamp_only_for_changes(t
     pipeline.final_payload = {
         "names": names, "coordinates": [[0, 0]] * 3,
         "coordinates_alt": [[1, 1]] * 3, "cluster_ids": [None] * 3,
+        "xyz": [[0, 0, 0]] * 3, "xyz_alt": [[1, 1, 1]] * 3,
         "radii": [3.5] * 3, "neighbors": [[]] * 3, "clusters": [],
         "layout": "territories", "layout_alt": "force",
     }
@@ -311,7 +312,29 @@ def test_semantic_contours_extend_past_original_grid_without_changing_mask_size(
     assert density_contours(points[:2])[0] == []
 
 
-@pytest.mark.parametrize("count", [1, 3, 20])
+def test_galaxy_layouts_separate_coincident_points_and_regions(monkeypatch):
+    import umap
+    from scipy.spatial.distance import pdist
+
+    labels = [0, 1, 0, 1, None, None, 0, 1, 0, 1]
+    vectors = np.ones((len(labels), 6))
+    monkeypatch.setattr(umap.UMAP, "fit_transform", lambda _self, values: values[:, :3])
+    regional, semantic = galaxy_layouts(vectors, labels)
+    for points, repeat in zip((regional, semantic), galaxy_layouts(vectors, labels), strict=True):
+        np.testing.assert_array_equal(points, repeat)
+        assert np.linalg.matrix_rank(points) == 3
+        assert pdist(points).min() > 4.19
+    groups = [regional[np.array(labels) == label] for label in (0, 1, None)]
+    for i, group in enumerate(groups):
+        center = group.mean(axis=0)
+        for other in groups[:i]:
+            distance = np.linalg.norm(other.mean(axis=0) - center)
+            assert distance > np.linalg.norm(group - center, axis=1).max() + np.linalg.norm(
+                other - other.mean(axis=0), axis=1,
+            ).max()
+
+
+@pytest.mark.parametrize("count", [1, 2, 3, 4, 20])
 def test_project_handles_small_datasets(tmp_path, monkeypatch, count):
     pipeline = AtlasPipeline(tmp_path, None)
     names = [f"owner/repo-{index}" for index in range(count)]
@@ -324,17 +347,22 @@ def test_project_handles_small_datasets(tmp_path, monkeypatch, count):
     monkeypatch.setattr(pipeline, "_vectors", lambda: (names, vectors, "key"))
 
     class FakeUmap:
-        def __init__(self, **_kwargs):
-            pass
+        def __init__(self, n_components, **_kwargs):
+            self.dim = n_components
 
         def fit_transform(self, values):
-            return values[:, :2]
+            return values[:, :self.dim]
 
     import umap
     monkeypatch.setattr(umap, "UMAP", FakeUmap)
     pipeline.project()
     assert pipeline.final_payload is not None
     assert len(pipeline.final_payload["coordinates"]) == count
+    for key in ("xyz", "xyz_alt"):
+        points = np.asarray(pipeline.final_payload[key])
+        assert points.shape == (count, 3)
+        assert np.isfinite(points).all()
+        assert len(np.unique(points, axis=0)) == count
 
 
 def test_discovery_refuses_to_replace_cache_with_empty_result(tmp_path):

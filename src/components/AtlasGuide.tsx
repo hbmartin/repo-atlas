@@ -17,8 +17,10 @@ export function AtlasGuide({ data, presentation, view, onLanguage, onRegion, onH
   const fallbackLabels = useMemo(() => new Set(data.fallback_label_ids ?? []), [data.fallback_label_ids])
   const { clusteredRegions, unclustered } = regionGuideOptions(data)
   return <div className="atlas-guide">
-    <header><span className="eyebrow">EXPLORE THE LANDSCAPE</span><h2>Atlas guide</h2>
-      <p>One point, one repository. Select a territory to explore its work.</p></header>
+    <header><span className="eyebrow">{view.mode === 'galaxy' ? 'EXPLORE THE GALAXY' : 'EXPLORE THE LANDSCAPE'}</span><h2>Atlas guide</h2>
+      <p>{view.mode === 'galaxy'
+        ? 'One planet per repository. Select a planet to fly to its closest matches, or choose a region below.'
+        : 'One point, one repository. Select a territory to explore its work.'}</p></header>
     <section aria-label="Language legend"><h3>Language <small>all repositories</small></h3>
       <div className="guide-languages">{languages.filter(language => language.count > 0).map(language => {
         const included = view.languages.includes(language.name)
@@ -37,7 +39,7 @@ export function AtlasGuide({ data, presentation, view, onLanguage, onRegion, onH
     </section>
     <section className="guide-size" aria-label="Repository size legend"><h3>Size <small>tracked files</small></h3>
       <div className="size-examples">{sizes.examples.map(count => <span key={count}><i style={{ width: sizes.radius(count) * 2, height: sizes.radius(count) * 2 }} /><small>{count.toLocaleString()}</small></span>)}</div>
-      <p>Logarithmic scale; extremes capped. Missing counts use the smallest point.</p>
+      <p>The logarithmic scale caps both extremes. Missing counts use the smallest size.</p>
     </section>
     <section className="guide-regions"><h3>Regions <small>select to focus</small></h3>
       {clusteredRegions.map(region => {
@@ -57,9 +59,12 @@ export function AtlasGuide({ data, presentation, view, onLanguage, onRegion, onH
       })}
       {unclustered && <button data-region-opener={UNCLUSTERED_KEY} onClick={event => onRegion(unclustered.label, event.currentTarget)} aria-current={view.focusedRegion === UNCLUSTERED_KEY ? 'true' : undefined}>{unclustered.label} <small>{unclustered.count}</small></button>}
     </section>
-    <details className="guide-method"><summary>How this map works</summary>
-      <p>Each README is normalized to a fixed schema, embedded by meaning, clustered in full-dimensional space, then projected here. Territories separate groups for readability. The semantic view shows the original projection, and nearest neighbors come from the embeddings.</p>
-      <p>Region colors distinguish groups; point colors identify languages. Language categories and colors come from the generated atlas; Other combines languages grouped by the pipeline.</p>
+    <details className="guide-method"><summary>{view.mode === 'galaxy' ? 'How Galaxy works' : 'How this map works'}</summary>
+      {view.mode === 'galaxy' && <p>Faint arcs connect closest matches. Bright arcs show up to five matches for your selection. Planet size shows file count at equal distance. Drag to orbit, shift-drag to pan and scroll to zoom. Free flight uses WASD and drag to look. On touchscreens, pinch to travel and drag with two fingers to move sideways or vertically.</p>}
+      <p>Each README is normalized to a fixed schema, embedded by meaning, clustered in full-dimensional space, then projected here. {view.mode === 'galaxy'
+        ? 'The default layout separates regions in 3D. Semantic view brings related projects together across regions.'
+        : 'Territories separate groups for readability. The semantic view shows the original projection.'} Nearest neighbors come from the embeddings.</p>
+      <p>Region colors distinguish groups. {view.mode === 'galaxy' ? 'Planet' : 'Point'} colors identify languages. Other combines languages grouped by the pipeline.</p>
       <p>Generated {data.generated_at.slice(0, 10)}{data.embedding_model && <> · {data.embedding_model}</>}</p>
       <a href="/atlas-list.html">Plain HTML list</a><a href="https://github.com/hbmartin/repo-atlas">Source & method ↗</a>
     </details>

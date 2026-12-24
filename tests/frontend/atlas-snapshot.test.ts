@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
-import { validateAtlas } from '../../src/data'
+import { hasGalaxyPositions, validateAtlas } from '../../src/data'
 import { boundsOf, fitOverview, overlaps, placeRegionLabels, prepareMapOutlines, type Box } from '../../src/map-geometry'
 import { fileSizeScale } from '../../src/presentation'
 
@@ -10,6 +10,12 @@ it('validates the committed deployable atlas before build', () => {
   expect(atlas.schema_version).toBe(3)
   expect(atlas.layout).toBe('territories')
   expect(snapshot.languages).toHaveLength(10)
+  expect(hasGalaxyPositions(atlas.repos)).toBe(true)
+  for (const layout of ['xyz', 'xyz_alt'] as const) {
+    const coordinates = atlas.repos.map(repo => repo[layout]!)
+    expect(new Set(coordinates.map(point => point.join(','))).size).toBe(atlas.repos.length)
+    if (coordinates.length >= 4) expect(new Set(coordinates.map(point => point[2])).size).toBeGreaterThan(1)
+  }
   const semantic = prepareMapOutlines(atlas, true)
   const territories = prepareMapOutlines(atlas, false)
   const territoryBounds: Box[] = []

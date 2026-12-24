@@ -23,7 +23,8 @@
     "d3-selection": "^3.0.1",
     "d3-zoom": "^3.0.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@babel/core": "^7.29.21",
@@ -36,6 +37,7 @@
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.2.7",
+    "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^6.4.0",
     "babel-plugin-react-compiler": "^1.0.0",
     "jsdom": "^31.3.0",

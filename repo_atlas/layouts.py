@@ -12,6 +12,69 @@ def projection_neighbor_counts(repo_count: int) -> tuple[int, int]:
     return knn_k, trust_k
 
 
+def _separate_spheres(points: np.ndarray, radii: np.ndarray) -> np.ndarray:
+    """Move overlapping pairs apart symmetrically, preserving their midpoint."""
+    points = points.copy()
+    left, right = np.triu_indices(len(points), 1)
+    required = radii[left] + radii[right]
+    rng = np.random.default_rng(42)
+    for _ in range(96):
+        delta = points[left] - points[right]
+        distance = np.linalg.norm(delta, axis=1)
+        hit = distance < required - 1e-4
+        if not hit.any():
+            break
+        direction = delta[hit]
+        coincident = distance[hit] == 0
+        direction[coincident] = rng.normal(size=(coincident.sum(), 3))
+        direction /= np.linalg.norm(direction, axis=1)[:, None]
+        shift = direction * ((required[hit] - distance[hit]) / 2)[:, None]
+        np.add.at(points, left[hit], shift)
+        np.add.at(points, right[hit], -shift)
+    return points
+
+
+def galaxy_layouts(vectors: np.ndarray, labels: list[int | None]) -> tuple[np.ndarray, np.ndarray]:
+    """Project summaries into 3D, then pack local neighborhoods into distinct regions."""
+    from umap import UMAP
+
+    count = len(vectors)
+    if count <= 4:
+        # A 3D spectral initialization needs at least five samples.
+        xyz = np.array([[1, 1, 1], [-1, -1, 1], [-1, 1, -1], [1, -1, -1]], dtype=float)[:count]
+    else:
+        xyz = UMAP(
+            n_components=3, n_neighbors=min(15, count - 1), min_dist=0.15,
+            metric="cosine", random_state=42, transform_seed=42, n_jobs=1,
+        ).fit_transform(vectors).astype(float)
+    if not np.isfinite(xyz).all():
+        raise ValueError("Non-finite galaxy coordinates")
+    xyz -= xyz.mean(axis=0)
+    xyz *= 90 / max(np.ptp(xyz, axis=0).max(), 1e-6)
+    semantic = _separate_spheres(xyz, np.full(count, 2.1))
+
+    groups: dict[int | None, list[int]] = {}
+    for i, label in enumerate(labels):
+        groups.setdefault(label, []).append(i)
+    regional = np.empty_like(semantic)
+    centers, bounds = [], []
+    for indices in groups.values():
+        members = semantic[indices]
+        center = members.mean(axis=0)
+        centers.append(center)
+        local = members - center
+        # Normalize the spread of each region independently of distant outliers.
+        extent = max(1.0, np.linalg.norm(local, axis=1).max())
+        local *= 5 * np.cbrt(len(indices)) / extent
+        local = _separate_spheres(local, np.full(len(indices), 2.35))
+        regional[indices] = local
+        bounds.append(np.linalg.norm(local, axis=1).max() + 3)
+    packed = _separate_spheres(np.asarray(centers), np.asarray(bounds))
+    for indices, center in zip(groups.values(), packed, strict=True):
+        regional[indices] += center
+    return regional.round(4), semantic.round(4)
+
+
 def postprocess_layout(
     values: np.ndarray,
     labels: list[int | None],

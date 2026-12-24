@@ -15,6 +15,22 @@ export default defineConfig(({ mode }) => {
     define: {
       'import.meta.env.VITE_SITE_URL': JSON.stringify(siteUrl.origin),
     },
+    // Cache the heavy graphics libraries separately from changes to the scene.
+    // Both remain dependencies of the dynamic Galaxy import only.
+    build: {
+      license: { fileName: 'licenses.md' },
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            includeDependenciesRecursively: false,
+            groups: [
+              { name: 'three-core', test: /\/three\/build\/three\.core\.js$/ },
+              { name: 'three-webgl', test: /\/three\/build\/three\.module\.js$/ },
+            ],
+          },
+        },
+      },
+    },
     plugins: [
       react(),
       babel({ presets: [reactCompilerPreset()] })
