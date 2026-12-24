@@ -4,11 +4,13 @@ import {
   loadAtlas,
   monthValue,
   normalizeAtlasSince,
-  readViewState,
+  readLocation,
+  rememberMode,
   validAtlasMonth,
   writeViewState,
 } from './data'
-import type { AtlasData, AtlasRepo, MapNavigationRequest, SelectionOptions, ViewState } from './types'
+import type { AtlasData, AtlasRepo, MapNavigationRequest, SelectionOptions, ViewMode, ViewState } from './types'
+import { GalaxyView } from './components/GalaxyView'
 import { RegionPanel } from './components/RegionPanel'
 import { DetailPanel } from './components/DetailPanel'
 import { ActiveFilters } from './components/ActiveFilters'
@@ -118,7 +120,10 @@ export default function App() {
   const [data, setData] = useState<AtlasData | null>(null)
   const [error, setError] = useState<Error | null>(null)
   const [view, setViewState] = useState<ViewState>(EMPTY_VIEW)
-  const [listMode, setListMode] = useState(false)
+  const mode = view.mode ?? 'map'
+  const [galaxyWarning, setGalaxyWarning] = useState(false)
+  const [galaxyVisit, setGalaxyVisit] = useState(0)
+  const galaxyStatus = useRef<'idle' | 'save-on-load' | 'ready'>('idle')
   const [guideOpen, setGuideOpen] = useState(false)
   const [highlightLanguage, setHighlightLanguage] = useState<string | null>(null)
   const [showConnections, setShowConnections] = useState(false)
@@ -174,7 +179,8 @@ export default function App() {
     loadAtlas()
       .then((atlas) => {
         setData(atlas)
-        const { view: initial, unknown } = readViewState(window.location.search, atlas)
+        const { view: initial, unknown } = readLocation(atlas)
+        if (initial.mode && !window.location.search) window.history.replaceState(null, '', writeViewState(initial))
         viewRef.current = initial
         setViewState(initial)
         if (initial.repo) requestNavigation('repo', initial.repo)
@@ -199,7 +205,8 @@ export default function App() {
     }
     const focusChanged = (normalized.focusedRegion ?? null) !== (current.focusedRegion ?? null)
     const repoChanged = normalized.repo !== current.repo
-    const stateChanged = filtersChanged || repoChanged || focusChanged || normalized.layoutAlt !== current.layoutAlt
+    const modeChanged = normalized.mode !== current.mode
+    const stateChanged = modeChanged || filtersChanged || repoChanged || focusChanged || normalized.layoutAlt !== current.layoutAlt
     if (options?.navigate !== false) {
       const clickToken = options?.clickToken
       const samePendingTarget = normalized.repo
@@ -234,6 +241,28 @@ export default function App() {
     return { stateChanged, filtersChanged, view: normalized } satisfies ViewUpdateResult
   }, [dismissHint, replaceNavigation, requestNavigation])
 
+  const chooseMode = (next: ViewMode) => {
+    setGalaxyWarning(false)
+    if (next === 'galaxy' && (mode !== 'galaxy' || galaxyStatus.current !== 'ready')) {
+      galaxyStatus.current = 'save-on-load'
+    } else {
+      rememberMode(next)
+    }
+    setView(current => ({ ...current, mode: next }))
+  }
+  const galaxyReady = useCallback(() => {
+    if (galaxyStatus.current === 'save-on-load') rememberMode('galaxy')
+    galaxyStatus.current = 'ready'
+  }, [])
+  const galaxyFailed = useCallback(() => {
+    galaxyStatus.current = 'idle'
+    setGalaxyWarning(true)
+    const current = viewRef.current
+    setView({ ...current, mode: 'map' }, {
+      selection: current.repo ? 'repo' : current.focusedRegion ? 'region' : undefined,
+    })
+  }, [setView])
+
   const rollbackClick = useCallback((token: number) => {
     const previous = rollbackCandidate.current
     if (!previous || previous.token !== token) return false
@@ -265,7 +294,11 @@ export default function App() {
     const restore = () => {
       rollbackCandidate.current = null
       regionOpener.current = null
-      const { view: restored, unknown } = readViewState(window.location.search, data)
+      const { view: restored, unknown } = readLocation(data)
+      // A history entry restores a constellation, never the previous free-flight camera.
+      if (restored.mode === 'galaxy') setGalaxyVisit(n => n + 1)
+      galaxyStatus.current = 'idle'
+      setGalaxyWarning(false)
       const previousFocus = viewRef.current.focusedRegion
       setShowConnections(false)
       viewRef.current = restored
@@ -357,6 +390,7 @@ export default function App() {
           const focusedRegion = value.focusedRegion === undefined ? current.focusedRegion : value.focusedRegion
           const since = value.since === undefined ? current.since : value.since
           return {
+            mode: current.mode,
             repo,
             ...(focusedRegion === undefined ? {} : { focusedRegion }),
             languages,
@@ -460,9 +494,8 @@ export default function App() {
     const cluster = data.clusters.find(item => item.label === label)
     const key = cluster ? regionKey(cluster) : UNCLUSTERED_KEY
     dismissHint()
-    setView(current => ({ ...current, repo: null, focusedRegion: key }), { selection: 'region', clickToken })
+    setView(current => ({ ...current, mode: current.mode === 'list' ? 'map' : current.mode, repo: null, focusedRegion: key }), { selection: 'region', clickToken })
     regionOpener.current = opener ?? null
-    setListMode(false)
     setGuideOpen(false)
     setHighlightRegion(null)
     setHighlightLanguage(null)
@@ -473,6 +506,10 @@ export default function App() {
 
   return (
     <div className="app">
+      {galaxyWarning && <div className="url-warning" role="status">
+        Galaxy is unavailable. Showing this selection on Map.{' '}
+        <button onClick={() => setGalaxyWarning(false)}>Dismiss</button>
+      </div>}
       {urlWarning.length > 0 && (
         <div className="url-warning" role="status">
           Some URL state was not recognized: {urlWarning.join(', ')}.{' '}
@@ -506,8 +543,12 @@ export default function App() {
           Filters{filterCount ? ` · ${filterCount}` : ''}
         </button>
         <div className="view-switch" role="group" aria-label="View mode">
-          <button aria-pressed={!listMode} className={!listMode ? 'active' : ''} onClick={() => setListMode(false)}>Map</button>
-          <button ref={listViewButton} aria-pressed={listMode} className={listMode ? 'active' : ''} onClick={() => setListMode(true)}>List</button>
+          {(['map', 'galaxy', 'list'] as const).map(item => (
+            <button key={item} ref={item === 'list' ? listViewButton : undefined}
+              aria-pressed={mode === item} className={mode === item ? 'active' : ''} onClick={() => chooseMode(item)}>
+              {item[0].toUpperCase() + item.slice(1)}
+            </button>
+          ))}
         </div>
         <button className="guide-trigger" onClick={() => setGuideOpen(true)}>Atlas guide</button>
         {filterCount > 0 && (
@@ -535,15 +576,24 @@ export default function App() {
           </div>
         </div>
       )}
-      <div className={`workspace ${selected || hasRegion ? 'has-selection' : ''}`} inert={backgroundInert}>
-        {listMode ? (
-          <ListView data={data} visible={visible} onSelect={(repo) => { selectRepo(repo); setListMode(false) }} />
+      <div className={`workspace ${selected || hasRegion ? 'has-selection' : ''} ${mode === 'galaxy' ? 'has-galaxy' : ''}`} inert={backgroundInert}>
+        {mode === 'list' ? (
+          <ListView data={data} visible={visible} onSelect={repo => {
+            setView(current => ({ ...current, mode: 'map', repo: repo.full_name }), { selection: 'repo' })
+          }} />
+        ) : mode === 'galaxy' ? (
+          <GalaxyView key={galaxyVisit} data={data} presentation={presentation} view={view} selected={selected} visible={visible}
+            showConnections={showConnections} highlightRegion={highlightRegion} highlightLanguage={highlightLanguage}
+            navigationRequest={navigationRequest} onNavigationHandled={acknowledgeNavigation}
+            onSelect={selectRepo} onRegion={chooseRegion} onCloseRegion={closeRegion}
+            onReady={galaxyReady} onFailure={galaxyFailed} resetViewRef={resetViewButton}
+            onLayout={() => setView(current => ({ ...current, layoutAlt: !current.layoutAlt }))} />
         ) : (
           <MapView data={data} presentation={presentation} view={view} visible={visible} selected={selected} onSelect={selectRepo} navigationRequest={navigationRequest} onNavigationHandled={acknowledgeNavigation} highlightRegion={highlightRegion} onRegion={chooseRegion}
             onRollbackClick={rollbackClick} resetViewRef={resetViewButton} onCloseRegion={closeRegion} highlightLanguage={highlightLanguage} showConnections={showConnections}
             hintDismissed={hintDismissed} onInteraction={dismissHint} />
         )}
-        {visible.size === 0 && !hasRegion && (
+        {visible.size === 0 && !hasRegion && !(mode === 'galaxy' && selected) && (
           <div className="no-results" role="status">No repositories match.{' '}<button onClick={() => clearFilters('controls')}>Clear filters</button></div>
         )}
         {selected ? <DetailPanel

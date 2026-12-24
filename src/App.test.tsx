@@ -15,6 +15,7 @@ const currentMap = () => mapSpy.mock.lastCall![0] as ComponentProps<typeof MapVi
 let media: ReturnType<typeof stubMedia>
 
 beforeEach(() => {
+  localStorage.clear()
   mapSpy.mockClear()
   sessionStorage.clear()
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({

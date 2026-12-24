@@ -25,6 +25,7 @@ from .errors import AtlasError
 from .layouts import (
     density_contours,
     force_layout,
+    galaxy_layouts,
     postprocess_layout,
     projection_neighbor_counts,
     territory_layout,
@@ -45,7 +46,7 @@ PROMPT_VERSION = "summary-v2"
 LABEL_PROMPT_VERSION = "label-v5"
 TEMPLATE_VERSION = "embed-v1"
 ALGORITHM_VERSION = "analysis-v3"
-PROJECTION_VERSION = "projection-v3"
+PROJECTION_VERSION = "projection-v4-galaxy"
 MIN_README_WORDS = 40
 ACQUIRE_VERSION = "acquire-v2"
 R_MIN, R_MAX = 3.5, 14.0
@@ -1149,6 +1150,7 @@ class AtlasPipeline:
             chosen, fired = "umap", "default"
         chosen_xy = umap_xy if chosen == "umap" else force_xy
         territory_xy, territories = territory_layout(chosen_xy, labels)
+        regional_xyz, semantic_xyz = galaxy_layouts(vectors, labels)
         similarity = vectors @ vectors.T
         np.fill_diagonal(similarity, -np.inf)
         nearest = np.argsort(-similarity, axis=1, kind="stable")[:, : min(5, len(names) - 1)]
@@ -1180,6 +1182,7 @@ class AtlasPipeline:
             "fallback_label_ids": sorted(self.fallback_label_ids),
             "selection_rule": fired, "metrics": metric_values, "names": names,
             "cluster_ids": labels, "coordinates": territory_xy.tolist(),
+            "xyz": regional_xyz.tolist(), "xyz_alt": semantic_xyz.tolist(),
             "coordinates_alt": chosen_xy.tolist(), "neighbors": [
                 [{"full_name": names[int(j)], "similarity": round(float(similarity[i, j]), 3)} for j in row]
                 for i, row in enumerate(nearest)
@@ -1249,6 +1252,7 @@ class AtlasPipeline:
                 "url": f"https://github.com/{name}", "homepage": row["homepage"],
                 "x": projected["coordinates"][index][0], "y": projected["coordinates"][index][1],
                 "x_alt": projected["coordinates_alt"][index][0], "y_alt": projected["coordinates_alt"][index][1],
+                "xyz": projected["xyz"][index], "xyz_alt": projected["xyz_alt"][index],
                 "cluster_id": projected["cluster_ids"][index], "one_liner": summary.one_liner,
                 "what_it_does": summary.what_it_does, "domain": summary.domain,
                 "platform": summary.platform, "techniques": summary.techniques,
